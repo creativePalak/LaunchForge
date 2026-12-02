@@ -1,0 +1,70 @@
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    container_name: launchforge-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: launchforge
+      POSTGRES_USER: launchforge
+      POSTGRES_PASSWORD: launchforge
+    ports:
+      - "5432:5432"
+    volumes:
+      - launchforge-postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U launchforge -d launchforge"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - launchforge
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: launchforge-api
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    env_file:
+      - .env.local
+    environment:
+      DATABASE_URL: postgres://launchforge:launchforge@postgres:5432/launchforge
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - launchforge
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+        NEXT_PUBLIC_CLERK_SIGN_IN_URL: ${NEXT_PUBLIC_CLERK_SIGN_IN_URL}
+        NEXT_PUBLIC_CLERK_SIGN_UP_URL: ${NEXT_PUBLIC_CLERK_SIGN_UP_URL}
+        NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: ${NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL}
+        NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: ${NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL}
+        EXPRESS_API_URL: http://api:4000
+    container_name: launchforge-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    environment:
+      EXPRESS_API_URL: http://api:4000
+    depends_on:
+      - api
+    networks:
+      - launchforge
+
+volumes:
+  launchforge-postgres-data:
+
+networks:
+  launchforge:
+    driver: bridge
